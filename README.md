@@ -175,7 +175,7 @@ sudo systemctl enable --now gpu-cpu-tune.service
 ### 2. Compile `seppia main` Natively for `sm_120a`
 
 ```bash
-# Automatically detects CUDA < 13.2 and applies 120f->120a & E2M1 compatibility patches
+# Auto-applies CUDA < 13.2 (120f->120a, E2M1) and large-ctx QSA wide-suffix scratch patches
 sudo bash scripts/build_seppia_sm120a.sh
 ```
 

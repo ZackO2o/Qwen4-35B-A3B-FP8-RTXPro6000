@@ -53,6 +53,10 @@
 
 1. **`sm_120f` 架构目标报错**：将 `CMakeLists.txt` 中的 `120f-real` 替换为 `120a-real`，`compute_120f,code=sm_120f` 替换为 `compute_120a,code=sm_120a`。
 2. **`cvt.rn.bf16x2.e2m1x2` 需要 CUDA 13.2+**：在 CUDA `< 13.2` 时将 `src/kernels/common/nvfp4_quant.cuh` 中的 `SEPPIA_HAS_BLACKWELL_E2M1_BF16_CVT` 设为 `0`，回落至内置 CUDA 12.8–13.1 路径。本方案主权重为原生 FP8，热路径不走 E2M1，**零性能损失**。
+3. **超大 `--ctx` 池叠加宽 Suffix 投机触发 `qsa_index_select: insufficient scratch` 断流修复**：
+   - **现象**：开启 `--ctx 4718592` 后，长上下文工具调用/高重复代码输出时中途抛 `qsa_select.cu:500: qsa_index_select: insufficient scratch`（此时显存仍空余 `8+ GiB`）。
+   - **根因**：Qwen4 的 `indexer_compress_ratio = 4`，4.5M 池对应 `1,179,648` 个 QSA 块（每 token 需 `4.50 MiB` 缓冲）。当宽 Suffix 投机单步验证 `> 16` 个 token（`pos_dev != nullptr`）时，`src/models/qwen4/forward.cpp` 用 `qsa_select_ws_bytes` 把缓冲硬截断在 `72 MiB`（仅够 16 个 token），但因 `pos_dev != nullptr` 又跳过了分片循环，导致直接断言失败。
+   - **修复**：在 `forward.cpp` 预测量（`pos_dev != nullptr || tokens <= k_max_step_rows`）与运行期（`pos_dev != nullptr`）两处按真实 `sl.tokens` 分配完整 `qsa_index_select_scratch_bytes`（16K Prefill 保持原分片不变）。已在 285K 上下文连续 3 轮触发 **135 次 `wide_suffix`** 压测通过（解码 **`954–1,033 tok/s`**，**0 报错**，显存仍稳在 `86.95 / 95.06 GiB`），补丁已自动集成至 [`scripts/build_seppia_sm120a.sh`](../scripts/build_seppia_sm120a.sh)。
 
 ---
 

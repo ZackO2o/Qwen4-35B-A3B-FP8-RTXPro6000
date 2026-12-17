@@ -170,7 +170,7 @@ sudo systemctl enable --now gpu-cpu-tune.service
 
 ### Step 2：编译 `seppia main`（`sm_120a` 原生优化版）
 ```bash
-# 脚本自动检测 CUDA < 13.2 并应用 120f -> 120a 与 E2M1 兼容性补丁
+# 脚本自动检测 CUDA < 13.2 并应用 120f -> 120a、E2M1 及大 KV 池 QSA 宽投机缓冲修复补丁
 sudo bash scripts/build_seppia_sm120a.sh
 ```
 

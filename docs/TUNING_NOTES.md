@@ -57,6 +57,10 @@ When compiling `sfumato-ai/seppia` (`main @ f61e456`) with NVCC `13.1` on Linux,
 
 1. **`sm_120f` target failure**: `CMakeLists.txt` defaults to `120f-real` / `compute_120f,code=sm_120f` for CUDA `>= 12.9`. Replace `120f-real` → `120a-real` and `compute_120f,code=sm_120f` → `compute_120a,code=sm_120a`.
 2. **`cvt.rn.bf16x2.e2m1x2` requires CUDA 13.2+**: `src/kernels/common/nvfp4_quant.cuh` enables `SEPPIA_HAS_BLACKWELL_E2M1_BF16_CVT`, which fails under NVCC `13.1`. Setting `#define SEPPIA_HAS_BLACKWELL_E2M1_BF16_CVT 0` cleanly activates the upstream `#elif SEPPIA_HAS_BLACKWELL_CVT` fallback for CUDA 12.8–13.1. Because our weights are native FP8 (not NVFP4), the hot path does not invoke E2M1 conversions (**zero performance loss**).
+3. **`qsa_index_select: insufficient scratch` during wide Suffix speculation with large `--ctx` pools**:
+   - **Symptom**: Under long-context tool-call / code-repetition workloads (`--ctx 4718592`), streams abort mid-generation with `qsa_select.cu:500: check failed ... qsa_index_select: insufficient scratch` even with `8+ GiB` VRAM free.
+   - **Root Cause**: With Qwen4's `indexer_compress_ratio = 4`, a `4.5M` shared KV pool yields `1,179,648` QSA blocks (`4.50 MiB` scratch per verified token). When Suffix speculation drafts `> 16` tokens (`20..64` rows, `pos_dev != nullptr`), `qsa_run_prefill_slices` in `src/models/qwen4/forward.cpp` capped `sel_ws` at `72 MiB` (16 rows) via `qsa_select_ws_bytes`, yet skipped slicing because `pos_dev != nullptr`.
+   - **Fix**: Allocate uncapped `qsa_index_select_scratch_bytes(sl.tokens, blocks_for_alloc)` when `pos_dev != nullptr` (and during `is_measuring()` when `tokens <= k_max_step_rows`), while keeping sliced `qsa_select_ws_bytes` intact for `16K` prefill. Verified across 3 consecutive `285K`-context runs triggering `wide_suffix` **135 times** (`954–1,033 tok/s`, **0 errors**, VRAM unchanged at `86.95 / 95.06 GiB`). Automatically applied by [`scripts/build_seppia_sm120a.sh`](../scripts/build_seppia_sm120a.sh).
 
 ---
 

@@ -79,6 +79,50 @@ PY
   fi
 fi
 
+# Fix qsa_index_select: insufficient scratch during wide Suffix speculation (>16 tok, pos_dev != nullptr)
+# when running with large shared KV pools (e.g. --ctx 4718592 => 1,179,648 QSA blocks @ 4.5 MiB/tok).
+QWEN4_FWD="src/models/qwen4/forward.cpp"
+if [ -f "${QWEN4_FWD}" ] && grep -q "qsa_select_ws_bytes(sl.tokens, blocks_for_alloc, l2_bytes)" "${QWEN4_FWD}"; then
+  python3 - "${QWEN4_FWD}" <<'PY'
+import sys
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    src = f.read()
+
+old1 = (
+    "        if (d.top_blocks > 0) {\n"
+    "            auto sel_sc = c.scope();\n"
+    "            (void)c.alloc_ws(qsa_select_ws_bytes(tokens, st.max_qsa_blocks, l2_bytes));\n"
+    "        }"
+)
+new1 = (
+    "        if (d.top_blocks > 0) {\n"
+    "            auto sel_sc = c.scope();\n"
+    "            (void)c.alloc_ws((pos_dev != nullptr || tokens <= k_max_step_rows)\n"
+    "                                 ? kernels::attn::qsa_index_select_scratch_bytes(\n"
+    "                                       tokens, st.max_qsa_blocks)\n"
+    "                                 : qsa_select_ws_bytes(tokens, st.max_qsa_blocks, l2_bytes));\n"
+    "        }"
+)
+old2 = (
+    "            if (blocks_for_alloc > 0) {\n"
+    "                auto sel_ws = c.alloc_ws(qsa_select_ws_bytes(sl.tokens, blocks_for_alloc, l2_bytes));"
+)
+new2 = (
+    "            if (blocks_for_alloc > 0) {\n"
+    "                auto sel_ws = c.alloc_ws(\n"
+    "                    pos_dev != nullptr\n"
+    "                        ? kernels::attn::qsa_index_select_scratch_bytes(sl.tokens, blocks_for_alloc)\n"
+    "                        : qsa_select_ws_bytes(sl.tokens, blocks_for_alloc, l2_bytes));"
+)
+if old1 in src and old2 in src:
+    src = src.replace(old1, new1, 1).replace(old2, new2, 1)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(src)
+    print("[PATCH] forward.cpp: fixed QSA wide-suffix scratch allocation for large --ctx pools")
+PY
+fi
+
 echo "[4/5] Configuring and compiling CMake preset sm120..."
 rm -rf "${SRC_DIR}/build/sm120"
 cmake --preset sm120 \
