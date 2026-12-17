@@ -1,0 +1,51 @@
+[Unit]
+Description=Seppia Qwen4-35B-A3B-FP8 Inference Server (16-User Optimal Profile)
+Documentation=https://github.com/ZackO2o/Qwen4-35B-A3B-FP8-RTXPro6000
+After=network-online.target gpu-cpu-tune.service
+Wants=network-online.target gpu-cpu-tune.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/srv
+Environment=HOME=/root
+# Required on 192 GB DDR5 hosts when combining 19.07 GiB UVA PLE + 96 GB Host RAM KV cache
+Environment=SEPPIA_HOST_PIN_LIMIT_MB=153600
+
+# 16-User Optimal Profile (Single RTX PRO 6000 Blackwell Max-Q 96 GB @ 300W):
+# - Full 16/16 neural DFlash2 speculative decoding coverage + CUDA Graph acceleration
+# - C=1 Code: 679.8 tok/s | ~90K Cold Prefill: 24,045 tok/s | C=16: 1,543.2 tok/s (96.5 tok/s/user)
+# - 3-Tier KV Cache: 4.5M VRAM (~46.4 GiB) + 96 GB RAM (~9.1M) + 128 GB SSD (~12.0M) = ~25.6M tokens
+# Note: Change --host 0.0.0.0 to 127.0.0.1 if serving exclusively behind a local reverse proxy.
+ExecStart=/usr/local/bin/seppia serve /srv/models/swift-qwen4-35b-a3b-fp8 \
+  --lora /srv/models/heretic-lora/Swift-Qwen4-35B-A3B-Uncensored-Heretic-LoRA.gguf \
+  --profile 5090 \
+  --quant dense=int8,kv=fp8 \
+  --drafter dflash2 \
+  --drafter-path /srv/models/dflash2 \
+  --ctx 4718592 \
+  --max-model-len 1048576 \
+  --kv-grow on \
+  --ple-io ram \
+  --kv-host-budget 96gb \
+  --kv-disk /srv/seppia-kv \
+  --kv-disk-budget 128gb \
+  --qcache-dir /srv/seppia-qcache \
+  --prefill-chunk 16384 \
+  --max-batch 16 \
+  --multi-slot-spec on \
+  --max-queue 128 \
+  --thinking-loop-guard on \
+  --thinking-answer-reserve 512 \
+  --host 0.0.0.0 \
+  --port 8001 \
+  --api-key-file /etc/seppia/api.key \
+  --model-id swift-qwen4-35b-a3b-heretic
+
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=1048576
+LimitMEMLOCK=infinity
+
+[Install]
+WantedBy=multi-user.target
