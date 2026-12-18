@@ -28,7 +28,7 @@
 ---
 
 > [!IMPORTANT]
-> **2026-12-18 Upgrade (`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 fix + Stochastic Mega-Graph + `qsa_index_select` scratch guard + Ryzen `C3=off`)**:
+> **2026-12-18 Upgrade (`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 fix + Stochastic Mega-Graph + `qsa_index_select` scratch guard + [`#351`](https://github.com/sfumato-ai/seppia/pull/351) `admit_one` slot-leak/livelock fix + Ryzen `C3=off`)**:
 > Upgrading the 16-user production profile (`--quant dense=int8,kv=fp8`) delivered massive across-the-board gains at the exact same **300W TDP (`70°C`)**:
 > - **Single-Stream `C=1` Code**: Greedy **`696.8 tok/s`** (peak **`723.1 tok/s`**) · Sampled `T=0.6, top_k=20` (**Stochastic Mega-Graph**): **`601.4 tok/s`** (`no-think`) / **`515.1 tok/s`** (`thinking`)
 > - **Cold Prefill (`32K / 90K / 213K / 322K`)**: **`27,702` / `27,161` / `25,300` / `24,565 tok/s`** (**`+7.2% ~ +12.1%`**, all Needle **PASS**, `322K` `wide_suffix` `0` errors!)
@@ -184,7 +184,7 @@ sudo systemctl enable --now gpu-cpu-tune.service
 ### 2. Compile `seppia main` Natively for `sm_120a`
 
 ```bash
-# Auto-applies CUDA < 13.2 (120f->120a, E2M1) and large-ctx QSA wide-suffix scratch patches
+# Auto-applies CUDA < 13.2 (120f->120a, E2M1), QSA wide-suffix scratch, and Loop::admit_one slot-leak/livelock (PR #351) patches
 sudo bash scripts/build_seppia_sm120a.sh
 ```
 
@@ -244,6 +244,7 @@ Full root-cause writeups and A/B data are documented in **[docs/TUNING_NOTES.md]
 2. **Lock Max-Q blower cards to `300W`** — Unlocking `325W` drives sustained 1M-context temperatures to **`88°C`** for `<3%` prefill gain; `300W` holds **`70–72°C`** indefinitely with zero throttling.
 3. **Raise `SEPPIA_HOST_PIN_LIMIT_MB=153600`** — Combining `19.07 GiB` UVA PLE + `96 GB` RAM KV exceeds Seppia's default 45% host pin safety cap; raising this env var with `LimitMEMLOCK=infinity` leaves `~58 GiB` free on 192 GB hosts.
 4. **Structure prompts on stable message boundaries** — Keep static system instructions, tool schemas, and long documents in `system` or earlier `messages` turns to reliably trigger `reuse=checkpoint` (**`19.7 ms` TTFT**, **`60.9×`** speedup).
+5. **Clear `/srv/seppia-kv/*.kv` on engine upgrades & apply PR [#351](https://github.com/sfumato-ai/seppia/pull/351)** — Per-page packed KV layouts can change across commits without bumping `layout_version=4`. Always purge stale disk `.kv` files on binary upgrades, and build via `scripts/build_seppia_sm120a.sh` (which auto-applies `AdmitSlotGuard` + fail-closed tier restore fallback to prevent slot leaks and 100% CPU livelock).
 
 ---
 

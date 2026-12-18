@@ -28,7 +28,7 @@
 ---
 
 > [!IMPORTANT]
-> **2026-12-18 重大升级（`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 缓存修复 + Stochastic Mega-Graph + `qsa_index_select` 保护 + Ryzen `C3=off`）**：
+> **2026-12-18 重大升级（`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 缓存修复 + Stochastic Mega-Graph + `qsa_index_select` 保护 + [`#351`](https://github.com/sfumato-ai/seppia/pull/351) `admit_one` 槽位防泄漏与活锁修复 + Ryzen `C3=off`）**：
 > 同等 **300W TDP（满载 `70°C`）** 下升级 16 人极速版（`--quant dense=int8,kv=fp8`），全维度指标再爆涨：
 > - **单流 `C=1` 代码**：贪心 **`696.8 tok/s`**（峰值 **`723.1 tok/s`**）· 生产采样 `T=0.6, top_k=20`（**Stochastic Mega-Graph**）：**`601.4 tok/s`**（无思考）/ **`515.1 tok/s`**（带思考）
 > - **冷启动 Prefill（`32K / 90K / 213K / 322K`）**：**`27,702` / `27,161` / `25,300` / `24,565 tok/s`**（**`+7.2% ~ +12.1%`**，全档大海捞针 **PASS**，`322K` 触发 `wide_suffix` **0 报错**）
@@ -179,7 +179,7 @@ sudo systemctl enable --now gpu-cpu-tune.service
 
 ### Step 2：编译 `seppia main`（`sm_120a` 原生优化版）
 ```bash
-# 脚本自动检测 CUDA < 13.2 并应用 120f -> 120a、E2M1 及大 KV 池 QSA 宽投机缓冲修复补丁
+# 脚本自动检测 CUDA < 13.2 并应用 120f -> 120a、E2M1、QSA 宽投机缓冲及 Loop::admit_one 槽位防泄漏/活锁修复补丁（PR #351）
 sudo bash scripts/build_seppia_sm120a.sh
 ```
 
@@ -223,6 +223,7 @@ python3 scripts/benchmark_suite.py \
 2. **双槽涡轮 Max-Q 卡务必锁定 `300W`**：拉至 `325W` 在 1M 满载下温度冲上 **`88°C`** 而收益不足 3%；锁回 **`300W`** 稳控 **`70–72°C`**，零降频。
 3. **显式放宽宿主机锁页上限**：`19.07 GiB` PLE + `96 GB` 内存 KV 会超出默认 45% 锁页阈值，需设置 `SEPPIA_HOST_PIN_LIMIT_MB=153600` + `LimitMEMLOCK=infinity`（192 GB 机器仍留 `~58 GiB` 余量）。
 4. **前缀缓存按消息边界组织**：将固定知识库/长文档/工具定义放在 `system` 或前序历史 `messages` 中，稳定触发 `reuse=checkpoint`（**`19.7 ms` 首字**，**`60.9×`** 加速）。
+5. **升级 `seppia` 二进制务必清理 `/srv/seppia-kv/*.kv` 并带上 PR [#351](https://github.com/sfumato-ai/seppia/pull/351) 补丁**：跨版本升级可能改变每页 KV 打包字节数而未递增 `layout_version=4`；通过 `scripts/build_seppia_sm120a.sh` 编译可自动注入 `AdmitSlotGuard` 与 fail-closed 磁盘恢复降级，彻底杜绝槽位泄漏与 100% CPU 活锁。
 
 ---
 

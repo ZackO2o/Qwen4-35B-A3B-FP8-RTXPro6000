@@ -57,6 +57,10 @@
    - **现象**：开启 `--ctx 4718592` 后，长上下文工具调用/高重复代码输出时中途抛 `qsa_select.cu:500: qsa_index_select: insufficient scratch`（此时显存仍空余 `8+ GiB`）。
    - **根因**：Qwen4 的 `indexer_compress_ratio = 4`，4.5M 池对应 `1,179,648` 个 QSA 块（每 token 需 `4.50 MiB` 缓冲）。当宽 Suffix 投机单步验证 `> 16` 个 token（`pos_dev != nullptr`）时，`src/models/qwen4/forward.cpp` 用 `qsa_select_ws_bytes` 把缓冲硬截断在 `72 MiB`（仅够 16 个 token），但因 `pos_dev != nullptr` 又跳过了分片循环，导致直接断言失败。
    - **修复**：在 `forward.cpp` 预测量（`pos_dev != nullptr || tokens <= k_max_step_rows`）与运行期（`pos_dev != nullptr`）两处按真实 `sl.tokens` 分配完整 `qsa_index_select_scratch_bytes`（16K Prefill 保持原分片不变）。已在 285K 上下文连续 3 轮触发 **135 次 `wide_suffix`** 压测通过（解码 **`954–1,033 tok/s`**，**0 报错**，显存仍稳在 `86.95 / 95.06 GiB`），补丁已自动集成至 [`scripts/build_seppia_sm120a.sh`](../scripts/build_seppia_sm120a.sh)。
+4. **`Loop::admit_one` 分级磁盘 KV 恢复失败导致全槽位泄漏与 100% CPU 活锁修复（已向上游提交 PR [`sfumato-ai/seppia#351`](https://github.com/sfumato-ai/seppia/pull/351)）**：
+   - **现象**：原地升级 `seppia` 二进制且保留了旧 `/srv/seppia-kv` 磁盘缓存后，首个命中旧 `.kv` 文件的长上下文请求导致服务全面停摆（`generated=0`、GPU `0%`、重启后 Graph 持续 `N/A`），同时引擎调度线程（`Loop::worker_main`）持续 **100% CPU 空转**，甚至 `systemctl stop` 超时需 `SIGKILL`。
+   - **根因**：升级后 Qwen4 每页打包 KV 体积由 `168,960 B/page` 变为 `171,520 B/page`（`+2,560 B/page`），但 `layout_version=4` 与 `Fingerprint` 未变更。命中旧文件时，`Loop::admit_one()` 在 `kv_pool_.admit_slot()` 分配槽位与页后直接调用 `ops_.restore_pages()`，既无 RAII 释放保护也无 `try/catch`；`HostRam::restore_chunked()` 抛出 `dst bytes mismatch payload_bytes` 后异常逃逸到 `worker_main()`，永久泄漏 `slot_id` 且请求未出队，16ms 内连漏 `16/16` 槽位（GDB 实测 `active_pages = 16 × 13,783 = 220,528`），此后 `plan::can_admit()` 恒为 `false`，触发 100% CPU 死循环（2 小时刷出 8.29 亿次 `prefix_queries`）。
+   - **修复**：① 在 `src/engine/loop.cpp` 加入 `AdmitSlotGuard` RAII 守卫杜绝槽位泄漏；② 用 `try/catch` 包裹 `ops_.restore_pages()`，异常时自动 `store_->remove` + `detach_tier_entry` 驱逐坏缓存并无感退回冷预填；③ 在 `tier_hit` 时将 `admit_need_tokens` 修正为 `full_tokens.size()` 避免 `--kv-grow on` 漏扩容。补丁已同步提交上游 [`sfumato-ai/seppia#351`](https://github.com/sfumato-ai/seppia/pull/351) 并集成到 [`scripts/build_seppia_sm120a.sh`](../scripts/build_seppia_sm120a.sh)。**运维规范**：每次升级重编 `seppia` 二进制前，建议先执行 `rm -f /srv/seppia-kv/*.kv` 清空旧磁盘 KV 缓存。
 
 ---
 
