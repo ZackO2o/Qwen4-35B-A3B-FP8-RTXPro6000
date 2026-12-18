@@ -19,7 +19,13 @@
 
 ---
 
-> **核心摘要** — 基于单卡 **NVIDIA RTX PRO 6000 Blackwell Max-Q (96 GB GDDR7, 300W) + 192 GB DDR5** 宿主机，完整复现 **`Swift-Qwen4-35B-A3B-FP8`** 生产级推理服务：
+## 全景数据与架构一图看懂
+
+<p align="center">
+  <img src="assets/pro6000-overview-zh.png" alt="单卡 RTX PRO 6000 Blackwell Qwen4-35B-A3B-FP8 终极调优全景图" width="100%" />
+</p>
+
+> **核心摘要** — 基于单卡 **NVIDIA RTX PRO 6000 Blackwell Max-Q (96 GB GDDR7, 325W) + 192 GB DDR5** 宿主机，完整复现 **`Swift-Qwen4-35B-A3B-FP8`** 生产级推理服务：
 > - **原生 1M 上下文** + **25.6M 三级 KV 缓存池**（4.5M 显存 + 9.1M 内存 + 12.0M SSD）
 > - **8-bit 高精度权重**（块级 FP8 MoE + INT8/BF16 稠密层）+ **Heretic v3 去审查 LoRA 加载期零损耗融合**
 > - **`27,702 tok/s` 超大冷 Prefill**（32K `0.87s`、90K `27,161 tok/s`、**322K `24,565 tok/s` + `525.2 tok/s` 解码**）+ **`60.9×` 多轮前缀缓存加速**（`16~22 ms` 秒回）

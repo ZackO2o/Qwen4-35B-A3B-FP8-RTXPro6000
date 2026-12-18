@@ -19,7 +19,13 @@
 
 ---
 
-> **TL;DR** — A turnkey, fully reproducible recipe to serve **`Swift-Qwen4-35B-A3B-FP8`** on a single **NVIDIA RTX PRO 6000 Blackwell Max-Q (96 GB GDDR7, 300W) + 192 GB DDR5** host with:
+## Performance & Architecture Overview
+
+<p align="center">
+  <img src="assets/pro6000-overview.png" alt="Qwen4-35B-A3B-FP8 on Single RTX PRO 6000 Blackwell Overview" width="100%" />
+</p>
+
+> **TL;DR** — A turnkey, fully reproducible recipe to serve **`Swift-Qwen4-35B-A3B-FP8`** on a single **NVIDIA RTX PRO 6000 Blackwell Max-Q (96 GB GDDR7, 325W) + 192 GB DDR5** host with:
 > - **Native 1M context** backed by a **25.6M-token 3-tier KV cache pool** (4.5M VRAM + 9.1M Host RAM + 12.0M SSD)
 > - **High-precision 8-bit weights** (block-128 FP8 MoE + INT8/BF16 dense) & **zero-overhead Heretic v3 uncensored LoRA fusion**
 > - **`27,702 tok/s` cold prefill** (32K in `0.87 s`, 90K @ `27,161 tok/s`, **322K @ `24,565 tok/s` + `525.2 tok/s` decode**) & **`60.9×` multi-turn prefix cache speedup** (`16–22 ms` TTFT)
