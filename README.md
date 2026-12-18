@@ -28,7 +28,14 @@
 ---
 
 > [!IMPORTANT]
-> **2026-12-18 Upgrade (`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 fix + Stochastic Mega-Graph + `qsa_index_select` scratch guard + [`#351`](https://github.com/sfumato-ai/seppia/pull/351) `admit_one` slot-leak/livelock fix + Ryzen `C3=off`)**:
+> **2026-12-18 v2 Zero-Stall & Anti-Runaway-Thinking Upgrade (`seppia @ d1e09d5` + [`patches/seppia-pro6000-thinking-and-stability.patch`](patches/seppia-pro6000-thinking-and-stability.patch))**:
+> Permanently fixed downstream multi-turn Agent/Hermes **runaway thinking** (default `effort=high` + unbounded `max_tokens - 512`) and **0.70–5.75 s stalls** (synchronous `host_and_disk` checkpoint eviction + 1.6 GiB Swap + pre-`#339` KV reuse breaks):
+> - **Upgraded to `d1e09d5`**: Includes upstream `#339/#168` (reasoning/stop KV reuse preservation), `#333/#345/#350` (`sm_120a` kernels), plus our `#351` (`admit_one` slot-leak guard) and `qsa_select` 285K+ scratch fix.
+> - **Server-Side Thinking Control (`--default-effort low --thinking-max-tokens 1536 --thinking-loop-guard 16`)**: Cuts runaway debugging thinking from **`3,584 → 1,536` tokens (`-57%`)** and boosts visible answer length **`5.5×`** (`968 → 5,310` chars), while keeping client explicit `reasoning_effort` / `thinking_budget_tokens` overrides 100% intact.
+> - **Pure-GPU `4.72M` Zero-Stall KV (`--kv-host-budget off --kv-disk off`)**: Drops host RSS **`124 GiB → 21 GiB`** (`154 GiB` RAM free, **`0 B` Swap**), eliminates 90 s shutdown timeouts (`49 s` clean restart), drops **40× unique tool-call p50 TTFT from `0.70 s → 0.037 s` (`19×`)** with avg `31.6` thinking tokens, achieves **`749.8 tok/s` C=1 code** (`18 ms` TTFT), and **189K 5-turn Agent reuse @ `0.040–0.052 s` TTFT (`173×`) & `468–573 tok/s`** (`0` errors, `16/16` C=16 PASS).
+
+> [!NOTE]
+> **2026-12-18 v1 Baseline (`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 fix + Stochastic Mega-Graph + `qsa_index_select` scratch guard + [`#351`](https://github.com/sfumato-ai/seppia/pull/351) `admit_one` slot-leak/livelock fix + Ryzen `C3=off`)**:
 > Upgrading the 16-user production profile (`--quant dense=int8,kv=fp8`) delivered massive across-the-board gains at the exact same **300W TDP (`70°C`)**:
 > - **Single-Stream `C=1` Code**: Greedy **`696.8 tok/s`** (peak **`723.1 tok/s`**) · Sampled `T=0.6, top_k=20` (**Stochastic Mega-Graph**): **`601.4 tok/s`** (`no-think`) / **`515.1 tok/s`** (`thinking`)
 > - **Cold Prefill (`32K / 90K / 213K / 322K`)**: **`27,702` / `27,161` / `25,300` / `24,565 tok/s`** (**`+7.2% ~ +12.1%`**, all Needle **PASS**, `322K` `wide_suffix` `0` errors!)

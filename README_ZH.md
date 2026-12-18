@@ -28,7 +28,14 @@
 ---
 
 > [!IMPORTANT]
-> **2026-12-18 重大升级（`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 缓存修复 + Stochastic Mega-Graph + `qsa_index_select` 保护 + [`#351`](https://github.com/sfumato-ai/seppia/pull/351) `admit_one` 槽位防泄漏与活锁修复 + Ryzen `C3=off`）**：
+> **2026-12-18 v2 彻底根治「思考严重」与「假死卡顿」升级（`seppia @ d1e09d5` + [`patches/seppia-pro6000-thinking-and-stability.patch`](patches/seppia-pro6000-thinking-and-stability.patch)）**：
+> 针对下游 Hermes / 多轮 Agent 反馈的**失控长思考**（模板默认 `effort=high` + 仅靠 `max_tokens - 512` 无法封顶）与**偶发 0.70–5.75 秒假死停顿**（`host_and_disk` 同步淘汰拷贝 + `1.6 GiB` Swap + `#339` 前缀断链），已完成全栈源码级根治与压测验证：
+> - **升级至上游 `d1e09d5`**：合入 `#339/#168`（修复多轮 reasoning/stop KV 复用断链）、`#333/#345/#350`（PRO 6000 `sm_120a` 优化），同时完整保留我们的 `#351`（防 KV 槽泄漏活锁）与 `qsa_select` 285K+ scratch 保护。
+> - **服务端思考双防线（`--default-effort low --thinking-max-tokens 1536 --thinking-loop-guard 16`）**：同题排障问答思考量从 **`3,584 → 1,536` tokens（`-57%`）**，正文输出暴涨 **`5.5×`**（`968 → 5,310` 字符）；仍 100% 尊重下游显式传参（`high/xhigh/off` / `thinking_budget_tokens`）。
+> - **纯显存 `4.72M` 零停顿架构（`--kv-host-budget off --kv-disk off`）**：宿主机进程内存从 **`124 GiB → 21 GiB`**（释放 `103 GiB`，可用 **`154 GiB`**，Swap **`0 B`**），消除 90 秒停服超时（`49 s` 干净重启）；**连续 40 个不同工具调用（打穿 `ckpt=32`）TTFT 中位数从 `0.70 s → 0.037 s`（提速 `19×`）**、平均思考仅 `31.6` tokens；单路代码 **`749.8 tok/s`**（`18 ms` TTFT）；**189K 5 轮 Agent 会话复用 TTFT `0.040–0.052 s`（`173×`）@ `468–573 tok/s`**，16 并发 `16/16` 全过零报错！
+
+> [!NOTE]
+> **2026-12-18 v1 升级记录（`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 缓存修复 + Stochastic Mega-Graph + `qsa_index_select` 保护 + [`#351`](https://github.com/sfumato-ai/seppia/pull/351) `admit_one` 槽位防泄漏与活锁修复 + Ryzen `C3=off`）**：
 > 同等 **300W TDP（满载 `70°C`）** 下升级 16 人极速版（`--quant dense=int8,kv=fp8`），全维度指标再爆涨：
 > - **单流 `C=1` 代码**：贪心 **`696.8 tok/s`**（峰值 **`723.1 tok/s`**）· 生产采样 `T=0.6, top_k=20`（**Stochastic Mega-Graph**）：**`601.4 tok/s`**（无思考）/ **`515.1 tok/s`**（带思考）
 > - **冷启动 Prefill（`32K / 90K / 213K / 322K`）**：**`27,702` / `27,161` / `25,300` / `24,565 tok/s`**（**`+7.2% ~ +12.1%`**，全档大海捞针 **PASS**，`322K` 触发 `wide_suffix` **0 报错**）
