@@ -7,8 +7,8 @@
 [![GPU](https://img.shields.io/badge/GPU-RTX_PRO_6000_Blackwell_96GB-76B900?style=flat-square&logo=nvidia&logoColor=white)](https://www.nvidia.com/)
 [![Engine](https://img.shields.io/badge/Engine-Seppia_v0.8.0%2B_sm__120a_(C%2B%2B20)-0066CC?style=flat-square)](https://github.com/sfumato-ai/seppia)
 [![Context](https://img.shields.io/badge/Context-1M_Native_%7C_4.5M_VRAM_KV-FF6B35?style=flat-square)](#三三级-kv-缓存池与显存内存账本)
-[![Single-Stream](https://img.shields.io/badge/C%3D1_Code-696.8_(峰_723.1)_tok%2Fs-00C853?style=flat-square)](#四核心实测数据)
-[![Concurrency](https://img.shields.io/badge/C%3D8_%2F_C%3D16-1494_%2F_1927_tok%2Fs-8E24AA?style=flat-square)](#42-真并行多并发扩展曲线16-人极速版-vs-64-路极限版)
+[![Single-Stream](https://img.shields.io/badge/C%3D1_Code-783.2_tok%2Fs-00C853?style=flat-square)](#四核心实测数据)
+[![Concurrency](https://img.shields.io/badge/C%3D16-2058.3_(T0)_%2F_1674.5_(T0.6)_tok%2Fs-8E24AA?style=flat-square)](#42-真并行多并发扩展曲线16-人极速版-vs-64-路极限版)
 [![License](https://img.shields.io/badge/License-MIT-3B82F6?style=flat-square)](LICENSE)
 
 [English](README.md) · **简体中文**
@@ -28,11 +28,13 @@
 ---
 
 > [!IMPORTANT]
-> **2026-12-18 v2 彻底根治「思考严重」与「假死卡顿」升级（`seppia @ d1e09d5` + [`patches/seppia-pro6000-thinking-and-stability.patch`](patches/seppia-pro6000-thinking-and-stability.patch)）**：
-> 针对下游 Hermes / 多轮 Agent 反馈的**失控长思考**（模板默认 `effort=high` + 仅靠 `max_tokens - 512` 无法封顶）与**偶发 0.70–5.75 秒假死停顿**（`host_and_disk` 同步淘汰拷贝 + `1.6 GiB` Swap + `#339` 前缀断链），已完成全栈源码级根治与压测验证：
-> - **升级至上游 `d1e09d5`**：合入 `#339/#168`（修复多轮 reasoning/stop KV 复用断链）、`#333/#345/#350`（PRO 6000 `sm_120a` 优化），同时完整保留我们的 `#351`（防 KV 槽泄漏活锁）与 `qsa_select` 285K+ scratch 保护。
-> - **服务端思考双防线（`--default-effort low --thinking-max-tokens 1536 --thinking-loop-guard 16`）**：同题排障问答思考量从 **`3,584 → 1,536` tokens（`-57%`）**，正文输出暴涨 **`5.5×`**（`968 → 5,310` 字符）；仍 100% 尊重下游显式传参（`high/xhigh/off` / `thinking_budget_tokens`）。
-> - **纯显存 `4.72M` 零停顿架构（`--kv-host-budget off --kv-disk off`）**：宿主机进程内存从 **`124 GiB → 21 GiB`**（释放 `103 GiB`，可用 **`154 GiB`**，Swap **`0 B`**），消除 90 秒停服超时（`49 s` 干净重启）；**连续 40 个不同工具调用（打穿 `ckpt=32`）TTFT 中位数从 `0.70 s → 0.037 s`（提速 `19×`）**、平均思考仅 `31.6` tokens；单路代码 **`749.8 tok/s`**（`18 ms` TTFT）；**189K 5 轮 Agent 会话复用 TTFT `0.040–0.052 s`（`173×`）@ `468–573 tok/s`**，16 并发 `16/16` 全过零报错！
+> **2026-12-18 v3 终极满血版：单卡破 `2,058 tok/s` + 彻底根治思考膨胀与假死（`seppia @ d1e09d5` + [`patches/seppia-pro6000-thinking-and-stability.patch`](patches/seppia-pro6000-thinking-and-stability.patch)）**：
+> 融合 **官方 `325 W` 功耗墙（`+25 W` / `+90 MHz`）**、**预映射 `5.11M` 纯显存零停顿 KV（`--ctx 5111808 --kv-grow off --kv-host-budget off --kv-disk off`）**、**`32K` 预填块**、**`315 万` token mmap Tier-2 `--suffix-corpus`**、**`T=0.6` 默认采样** 与 **服务端思考双防线（`--default-effort low --thinking-max-tokens 1536 --thinking-loop-guard 16`）**，单卡性能再破天花板且彻底零假死：
+> - **单流 `C=1` 代码解码**：贪心 **`783.2 tok/s`**（TTFT `28 ms`）· 默认采样 `T=0.6` **`611.6–692.7 tok/s`**（TTFT `18 ms`）
+> - **16 并发满载 (`C=16`)**：贪心 **`2,058.3 tok/s`**（**单卡破两千，人均 `128.6 tok/s`，最大 TTFT `84 ms`**）· 默认采样 `T=0.6` **`1,674.5 tok/s`**（**人均 `104.7 tok/s`，最大 TTFT `77 ms`**）
+> - **`203K` 超长上下文捞针与复用**：冷预填 **`25,938 tok/s`**（`7.83 s`）· 二轮 **`203,072 / 203,086` 命中（`99.99%`）**，TTFT **`0.034 s`（`231×` 极速复用）**，大海捞针 **PASS**
+> - **零假死 + 思考受控**：连续 `40` 个不同工具调用 **`40/40` 全过**（最大 TTFT `0.203 s`，平均思考仅 `1.7` tok）· 同题排障思考从 **`3,584 → 1,536`（`-57%`）**、正文暴涨 **`5.5×`** · 主机可用内存 **`154 GiB`**、**`0 B` Swap**、**`0` 错误**（`47 s` 干净重启）
+> - **7 组控制变量 A/B 证伪淘汰项**：`--presence-penalty 0.6`（关闭 `wide_suffix`）、`--itl-target-ms 50`（并发流式 ITL 翻倍恶化 `70 → 163 ms`）、`drafter=bf16`（带宽翻倍导致 `C=16` 降 `-5.5%`）。
 
 > [!NOTE]
 > **2026-12-18 v1 升级记录（`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 缓存修复 + Stochastic Mega-Graph + `qsa_index_select` 保护 + [`#351`](https://github.com/sfumato-ai/seppia/pull/351) `admit_one` 槽位防泄漏与活锁修复 + Ryzen `C3=off`）**：

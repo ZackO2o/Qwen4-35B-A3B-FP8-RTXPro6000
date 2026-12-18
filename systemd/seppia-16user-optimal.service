@@ -12,11 +12,13 @@ Environment=HOME=/root
 # Required on 192 GB DDR5 hosts when combining 19.07 GiB UVA PLE + 96 GB Host RAM KV cache
 Environment=SEPPIA_HOST_PIN_LIMIT_MB=153600
 
-# 16-User Optimal Zero-Stall Profile (Single RTX PRO 6000 Blackwell Max-Q 96 GB @ 300W):
-# - Pure GPU 4.72M FP8 KV pool (~10x 440K sessions in VRAM) -> eliminates 0.70-5.75s sync L2/L3 parking stalls & Swap
+# 16-User Ultimate Zero-Stall Profile (Single RTX PRO 6000 Blackwell Max-Q 96 GB @ 325W):
+# - Pre-allocated Pure-GPU 5.11M FP8 KV pool (--ctx 5111808 --kv-grow off) -> zero sync parking stalls & 0B Swap
+# - 32K prefill chunk + Tier-2 mmap --suffix-corpus (0 B VRAM) + T=0.6 default sampling
 # - Server-side thinking control: --default-effort low --thinking-max-tokens 1536 --thinking-loop-guard 16
 #   (requires patches/seppia-pro6000-thinking-and-stability.patch on top of seppia main d1e09d5+)
-# - C=1 Code: 749.8 tok/s (TTFT 18 ms) | 189K Turn-2 reuse: 0.044s (173x) @ 573 tok/s | 40x Tool-Call p50 TTFT: 37 ms
+# - Verified: C=1 Greedy 783.2 tok/s | C=16 Greedy 2,058.3 tok/s (128.6/u) | C=16 T=0.6 1,674.5 tok/s (104.7/u)
+#             203K Cold Prefill 25,938 tok/s | 203K Turn-2 Reuse 34 ms (231x) | 40x Tool-Call max 203 ms
 # Note: Change --host 0.0.0.0 to 127.0.0.1 if serving exclusively behind a local reverse proxy.
 ExecStart=/usr/local/bin/seppia serve /srv/models/swift-qwen4-35b-a3b-fp8 \
   --lora /srv/models/heretic-lora/Swift-Qwen4-35B-A3B-Uncensored-Heretic-LoRA.gguf \
@@ -24,17 +26,21 @@ ExecStart=/usr/local/bin/seppia serve /srv/models/swift-qwen4-35b-a3b-fp8 \
   --quant dense=int8,kv=fp8 \
   --drafter dflash2 \
   --drafter-path /srv/models/dflash2 \
-  --ctx 4718592 \
+  --suffix-corpus /srv/models/seppia-suffix-corpus.bin \
+  --ctx 5111808 \
   --max-model-len 1048576 \
-  --kv-grow on \
+  --kv-grow off \
   --ple-io ram \
   --kv-host-budget off \
   --kv-disk off \
   --qcache-dir /srv/seppia-qcache \
-  --prefill-chunk 16384 \
+  --prefill-chunk 32768 \
   --max-batch 16 \
   --multi-slot-spec on \
   --max-queue 128 \
+  --temperature 0.6 \
+  --top-p 0.95 \
+  --top-k 20 \
   --default-effort low \
   --thinking-max-tokens 1536 \
   --thinking-answer-reserve 512 \

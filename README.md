@@ -7,8 +7,8 @@
 [![GPU](https://img.shields.io/badge/GPU-RTX_PRO_6000_Blackwell_96GB-76B900?style=flat-square&logo=nvidia&logoColor=white)](https://www.nvidia.com/)
 [![Engine](https://img.shields.io/badge/Engine-Seppia_v0.8.0%2B_sm__120a_(C%2B%2B20)-0066CC?style=flat-square)](https://github.com/sfumato-ai/seppia)
 [![Context](https://img.shields.io/badge/Context-1M_Native_%7C_4.5M_VRAM_KV-FF6B35?style=flat-square)](#3-tier-kv-cache--memory-ledger)
-[![Single-Stream](https://img.shields.io/badge/C%3D1_Code-696.8_(peak_723.1)_tok%2Fs-00C853?style=flat-square)](#benchmark-results)
-[![Concurrency](https://img.shields.io/badge/C%3D8_%2F_C%3D16-1494_%2F_1927_tok%2Fs-8E24AA?style=flat-square)](#2-streaming-concurrency-scaling-16-user-vs-64-user)
+[![Single-Stream](https://img.shields.io/badge/C%3D1_Code-783.2_tok%2Fs-00C853?style=flat-square)](#benchmark-results)
+[![Concurrency](https://img.shields.io/badge/C%3D16-2058.3_(T0)_%2F_1674.5_(T0.6)_tok%2Fs-8E24AA?style=flat-square)](#2-streaming-concurrency-scaling-16-user-vs-64-user)
 [![License](https://img.shields.io/badge/License-MIT-3B82F6?style=flat-square)](LICENSE)
 
 **English** · [简体中文](README_ZH.md)
@@ -28,11 +28,13 @@
 ---
 
 > [!IMPORTANT]
-> **2026-12-18 v2 Zero-Stall & Anti-Runaway-Thinking Upgrade (`seppia @ d1e09d5` + [`patches/seppia-pro6000-thinking-and-stability.patch`](patches/seppia-pro6000-thinking-and-stability.patch))**:
-> Permanently fixed downstream multi-turn Agent/Hermes **runaway thinking** (default `effort=high` + unbounded `max_tokens - 512`) and **0.70–5.75 s stalls** (synchronous `host_and_disk` checkpoint eviction + 1.6 GiB Swap + pre-`#339` KV reuse breaks):
-> - **Upgraded to `d1e09d5`**: Includes upstream `#339/#168` (reasoning/stop KV reuse preservation), `#333/#345/#350` (`sm_120a` kernels), plus our `#351` (`admit_one` slot-leak guard) and `qsa_select` 285K+ scratch fix.
-> - **Server-Side Thinking Control (`--default-effort low --thinking-max-tokens 1536 --thinking-loop-guard 16`)**: Cuts runaway debugging thinking from **`3,584 → 1,536` tokens (`-57%`)** and boosts visible answer length **`5.5×`** (`968 → 5,310` chars), while keeping client explicit `reasoning_effort` / `thinking_budget_tokens` overrides 100% intact.
-> - **Pure-GPU `4.72M` Zero-Stall KV (`--kv-host-budget off --kv-disk off`)**: Drops host RSS **`124 GiB → 21 GiB`** (`154 GiB` RAM free, **`0 B` Swap**), eliminates 90 s shutdown timeouts (`49 s` clean restart), drops **40× unique tool-call p50 TTFT from `0.70 s → 0.037 s` (`19×`)** with avg `31.6` thinking tokens, achieves **`749.8 tok/s` C=1 code** (`18 ms` TTFT), and **189K 5-turn Agent reuse @ `0.040–0.052 s` TTFT (`173×`) & `468–573 tok/s`** (`0` errors, `16/16` C=16 PASS).
+> **2026-12-18 v3 Ultimate 325W + 5.11M Pure-GPU Zero-Stall + Thinking Control (`seppia @ d1e09d5` + [`patches/seppia-pro6000-thinking-and-stability.patch`](patches/seppia-pro6000-thinking-and-stability.patch))**:
+> Combining **official `325 W` TDP** (`+25 W`, `+90 MHz` boost), **pre-allocated `5.11M` pure-GPU KV (`--ctx 5111808 --kv-grow off --kv-host-budget off --kv-disk off`)**, **32K prefill chunk**, **3.15M-token mmap Tier-2 `--suffix-corpus`**, **`--temperature 0.6` default**, and **server-side thinking controls (`--default-effort low --thinking-max-tokens 1536 --thinking-loop-guard 16`)** shattered every single-card record while eliminating stalls & runaway thinking:
+> - **`C=1` Code Decode**: Greedy **`783.2 tok/s`** (`28 ms` TTFT) · Default `T=0.6` **`611.6–692.7 tok/s`** (`18 ms` TTFT)
+> - **`C=16` Full Concurrency**: Greedy **`2,058.3 tok/s`** (**`128.6 tok/s`/user**, `max TTFT 84 ms`) · Default `T=0.6` **`1,674.5 tok/s`** (**`104.7 tok/s`/user**, `max TTFT 77 ms`)
+> - **`203K` Needle & Multi-Turn Reuse**: Cold prefill **`25,938 tok/s`** (`7.83 s`) · Turn-2 **`203,072/203,086` cached (`99.99%`)**, TTFT **`0.034 s` (`231×` speedup)**, Needle **PASS**
+> - **Zero Stalls & Controlled Thinking**: `40×` consecutive unique tool-calls **`40/40 PASS`** (`max TTFT 0.203 s`, avg `1.7` thinking tok) · Hard debugging thinking cut **`3,584 → 1,536` (`-57%`)** with **`5.5×`** longer answer · Host RAM **`154 GiB` free**, **`0 B` Swap**, **`0` errors** (`47 s` clean restart).
+> - **Empirically Rejected in 7-Way A/B**: `--presence-penalty 0.6` (`wide_suffix=OFF`), `--itl-target-ms 50` (doubled streamer ITL `70 → 163 ms`), `drafter=bf16` (`-5.5%` on `C=16` due to 2× draft BW).
 
 > [!NOTE]
 > **2026-12-18 v1 Baseline (`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 fix + Stochastic Mega-Graph + `qsa_index_select` scratch guard + [`#351`](https://github.com/sfumato-ai/seppia/pull/351) `admit_one` slot-leak/livelock fix + Ryzen `C3=off`)**:

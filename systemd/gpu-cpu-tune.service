@@ -1,13 +1,13 @@
 [Unit]
-Description=RTX PRO 6000 Blackwell Max-Q (300W) & CPU Performance Governor Tuning
+Description=RTX PRO 6000 Blackwell Max-Q (325W Official Max TDP) & CPU Performance Governor Tuning
 After=multi-user.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# Enable NVIDIA Persistence Mode and lock rated 300W TDP (holds sustained 1M load at 70-72C vs 88C @ 325W)
+# Enable NVIDIA Persistence Mode and unlock official 325W max TDP (+25W / +90 MHz boost; holds 80-84C under sustained load)
 ExecStart=/usr/bin/nvidia-smi -pm 1
-ExecStart=/usr/bin/nvidia-smi -pl 300
+ExecStart=/usr/bin/nvidia-smi -pl 325
 # Lock CPU scaling governor to performance, disable deep C3 (350us wakeup), and disable desktop sched_autogroup
 ExecStart=/bin/bash -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -w "$g" ] && echo performance > "$g"; done; for f in /sys/devices/system/cpu/cpu*/cpuidle/state3/disable; do [ -w "$f" ] && echo 1 > "$f" || true; done; sysctl -qw kernel.sched_autogroup_enabled=0 || true'
 
