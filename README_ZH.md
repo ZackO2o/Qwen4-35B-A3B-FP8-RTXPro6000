@@ -5,10 +5,10 @@
 **单卡 Blackwell 96GB 生产级推理部署、25.6M 三级 KV 缓存池与深度调优实录**
 
 [![GPU](https://img.shields.io/badge/GPU-RTX_PRO_6000_Blackwell_96GB-76B900?style=flat-square&logo=nvidia&logoColor=white)](https://www.nvidia.com/)
-[![Engine](https://img.shields.io/badge/Engine-Seppia_sm__120a_(C%2B%2B20)-0066CC?style=flat-square)](https://github.com/sfumato-ai/seppia)
+[![Engine](https://img.shields.io/badge/Engine-Seppia_v0.8.0%2B_sm__120a_(C%2B%2B20)-0066CC?style=flat-square)](https://github.com/sfumato-ai/seppia)
 [![Context](https://img.shields.io/badge/Context-1M_Native_%7C_4.5M_VRAM_KV-FF6B35?style=flat-square)](#三三级-kv-缓存池与显存内存账本)
-[![Single-Stream](https://img.shields.io/badge/C%3D1_Code-679.8_tok%2Fs-00C853?style=flat-square)](#四核心实测数据)
-[![Concurrency](https://img.shields.io/badge/C%3D16_%2F_C%3D64-1543_%2F_2241_tok%2Fs-8E24AA?style=flat-square)](#42-真并行多并发扩展曲线16-人极速版-vs-64-路极限版)
+[![Single-Stream](https://img.shields.io/badge/C%3D1_Code-696.8_(峰_723.1)_tok%2Fs-00C853?style=flat-square)](#四核心实测数据)
+[![Concurrency](https://img.shields.io/badge/C%3D8_%2F_C%3D16-1494_%2F_1927_tok%2Fs-8E24AA?style=flat-square)](#42-真并行多并发扩展曲线16-人极速版-vs-64-路极限版)
 [![License](https://img.shields.io/badge/License-MIT-3B82F6?style=flat-square)](LICENSE)
 
 [English](README.md) · **简体中文**
@@ -22,10 +22,19 @@
 > **核心摘要** — 基于单卡 **NVIDIA RTX PRO 6000 Blackwell Max-Q (96 GB GDDR7, 300W) + 192 GB DDR5** 宿主机，完整复现 **`Swift-Qwen4-35B-A3B-FP8`** 生产级推理服务：
 > - **原生 1M 上下文** + **25.6M 三级 KV 缓存池**（4.5M 显存 + 9.1M 内存 + 12.0M SSD）
 > - **8-bit 高精度权重**（块级 FP8 MoE + INT8/BF16 稠密层）+ **Heretic v3 去审查 LoRA 加载期零损耗融合**
-> - **`24,045 tok/s` 超大冷 Prefill**（~90K 仅需 `3.71 s`）+ **`60.9×` 多轮前缀缓存加速**（`19.7 ms` 秒回）
-> - **`679.8 tok/s` 单流代码解码**，**16 人并发 `1,543.2 tok/s`**（每人 `96.5 tok/s`），或 **64 路极限并发 `2,241.4 tok/s`**
+> - **`27,702 tok/s` 超大冷 Prefill**（32K `0.87s`、90K `27,161 tok/s`、**322K `24,565 tok/s` + `525.2 tok/s` 解码**）+ **`60.9×` 多轮前缀缓存加速**（`16~22 ms` 秒回）
+> - **`696.8 tok/s` 贪心（峰 `723.1`）/ `601.4 tok/s` 采样（`T=0.6`, Stochastic Mega-Graph）** 单流代码解码，**8 并发 `1,494.5 tok/s`**（`186.8`/人），**16 并发 `1,927.7 tok/s`**（`120.5`/人）——基于 **`seppia v0.8.0+ (9f4a26f)`** + **`#336` L1 缓存修复** + **禁用 Ryzen `C3`**
 
 ---
+
+> [!IMPORTANT]
+> **2026-12-18 重大升级（`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 缓存修复 + Stochastic Mega-Graph + `qsa_index_select` 保护 + Ryzen `C3=off`）**：
+> 同等 **300W TDP（满载 `70°C`）** 下升级 16 人极速版（`--quant dense=int8,kv=fp8`），全维度指标再爆涨：
+> - **单流 `C=1` 代码**：贪心 **`696.8 tok/s`**（峰值 **`723.1 tok/s`**）· 生产采样 `T=0.6, top_k=20`（**Stochastic Mega-Graph**）：**`601.4 tok/s`**（无思考）/ **`515.1 tok/s`**（带思考）
+> - **冷启动 Prefill（`32K / 90K / 213K / 322K`）**：**`27,702` / `27,161` / `25,300` / `24,565 tok/s`**（**`+7.2% ~ +12.1%`**，全档大海捞针 **PASS**，`322K` 触发 `wide_suffix` **0 报错**）
+> - **8 并发 / 16 并发（贪心）**：**`1,494.5 tok/s`**（`186.8`/人，**`+38.7%`**！）/ **`1,927.7 tok/s`**（`120.5`/人，**`+24.9%`**！）
+> - **8 并发 / 16 并发（采样 `T=0.6`）**：**`1,241.9 tok/s`**（`155.2`/人）/ **`1,556.3 tok/s`**（`97.3`/人，`p99 ITL 37.0 ms`）
+> - **A/B 实测铁证（`dense=int8` vs `dense=mxfp8`）**：300W Max-Q 上 `dense=mxfp8` Prefill 仅快 `0.7%`（`28,085` vs `27,702`），但 Decode 反而慢了 **`-13% ~ -33%`**（`607.5/502.4/387.3` vs `696.8/601.4/515.1`）、16 并发慢 `-8.5%`，实测确认 **`dense=int8,kv=fp8` 依然是绝对最优解**！
 
 ## 一、核心指标总览（单卡 300W 稳态实测）
 

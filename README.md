@@ -5,10 +5,10 @@
 **Production Inference Deployment, 3-Tier 25.6M KV Pool & Deep-Tuning Blueprint**
 
 [![GPU](https://img.shields.io/badge/GPU-RTX_PRO_6000_Blackwell_96GB-76B900?style=flat-square&logo=nvidia&logoColor=white)](https://www.nvidia.com/)
-[![Engine](https://img.shields.io/badge/Engine-Seppia_sm__120a_(C%2B%2B20)-0066CC?style=flat-square)](https://github.com/sfumato-ai/seppia)
+[![Engine](https://img.shields.io/badge/Engine-Seppia_v0.8.0%2B_sm__120a_(C%2B%2B20)-0066CC?style=flat-square)](https://github.com/sfumato-ai/seppia)
 [![Context](https://img.shields.io/badge/Context-1M_Native_%7C_4.5M_VRAM_KV-FF6B35?style=flat-square)](#3-tier-kv-cache--memory-ledger)
-[![Single-Stream](https://img.shields.io/badge/C%3D1_Code-679.8_tok%2Fs-00C853?style=flat-square)](#benchmark-results)
-[![Concurrency](https://img.shields.io/badge/C%3D16_%2F_C%3D64-1543_%2F_2241_tok%2Fs-8E24AA?style=flat-square)](#2-streaming-concurrency-scaling-16-user-vs-64-user)
+[![Single-Stream](https://img.shields.io/badge/C%3D1_Code-696.8_(peak_723.1)_tok%2Fs-00C853?style=flat-square)](#benchmark-results)
+[![Concurrency](https://img.shields.io/badge/C%3D8_%2F_C%3D16-1494_%2F_1927_tok%2Fs-8E24AA?style=flat-square)](#2-streaming-concurrency-scaling-16-user-vs-64-user)
 [![License](https://img.shields.io/badge/License-MIT-3B82F6?style=flat-square)](LICENSE)
 
 **English** · [简体中文](README_ZH.md)
@@ -22,12 +22,21 @@
 > **TL;DR** — A turnkey, fully reproducible recipe to serve **`Swift-Qwen4-35B-A3B-FP8`** on a single **NVIDIA RTX PRO 6000 Blackwell Max-Q (96 GB GDDR7, 300W) + 192 GB DDR5** host with:
 > - **Native 1M context** backed by a **25.6M-token 3-tier KV cache pool** (4.5M VRAM + 9.1M Host RAM + 12.0M SSD)
 > - **High-precision 8-bit weights** (block-128 FP8 MoE + INT8/BF16 dense) & **zero-overhead Heretic v3 uncensored LoRA fusion**
-> - **`24,045 tok/s` cold prefill** (~90K prompt in `3.71 s`) & **`60.9×` multi-turn prefix cache speedup** (`19.7 ms` TTFT)
-> - **`679.8 tok/s` single-stream code decode**, **`1,543.2 tok/s` @ `C=16`** (`96.5 tok/s`/user), or **`2,241.4 tok/s` @ `C=64`**
+> - **`27,702 tok/s` cold prefill** (32K in `0.87 s`, 90K @ `27,161 tok/s`, **322K @ `24,565 tok/s` + `525.2 tok/s` decode**) & **`60.9×` multi-turn prefix cache speedup** (`16–22 ms` TTFT)
+> - **`696.8 tok/s` greedy (`723.1` peak) / `601.4 tok/s` sampled (`T=0.6`, Stochastic Mega-Graph)** single-stream code decode, **`1,494.5 tok/s` @ `C=8`** (`186.8`/user), and **`1,927.7 tok/s` @ `C=16`** (`120.5 tok/s`/user) on **`seppia v0.8.0+ (9f4a26f)`** + **`#336` L1 fix** + **Ryzen `C3=off`**
 
 ---
 
-## At a Glance (300W Sustained, 72°C)
+> [!IMPORTANT]
+> **2026-12-18 Upgrade (`seppia v0.8.0+ @ 9f4a26f` + `#336` `sm_120` L1 fix + Stochastic Mega-Graph + `qsa_index_select` scratch guard + Ryzen `C3=off`)**:
+> Upgrading the 16-user production profile (`--quant dense=int8,kv=fp8`) delivered massive across-the-board gains at the exact same **300W TDP (`70°C`)**:
+> - **Single-Stream `C=1` Code**: Greedy **`696.8 tok/s`** (peak **`723.1 tok/s`**) · Sampled `T=0.6, top_k=20` (**Stochastic Mega-Graph**): **`601.4 tok/s`** (`no-think`) / **`515.1 tok/s`** (`thinking`)
+> - **Cold Prefill (`32K / 90K / 213K / 322K`)**: **`27,702` / `27,161` / `25,300` / `24,565 tok/s`** (**`+7.2% ~ +12.1%`**, all Needle **PASS**, `322K` `wide_suffix` `0` errors!)
+> - **Parallel Stream `C=8` / `C=16` (Greedy)**: **`1,494.5 tok/s`** (`186.8`/user, **`+38.7%`**!) / **`1,927.7 tok/s`** (`120.5`/user, **`+24.9%`**!)
+> - **Parallel Stream `C=8` / `C=16` (Sampled `T=0.6`)**: **`1,241.9 tok/s`** (`155.2`/user) / **`1,556.3 tok/s`** (`97.3`/user, `p99 ITL 37.0 ms`)
+> - **A/B Proof (`dense=int8` vs `dense=mxfp8` on 300W Max-Q)**: `dense=mxfp8` gained only `+0.7%` on prefill (`28,085` vs `27,702`) while losing **`-13% ~ -33%` on decode** (`607.5 / 502.4 / 387.3` vs `696.8 / 601.4 / 515.1`) and `-8.5%` on `C=16` (`1,764` vs `1,928`). Keeping **`dense=int8,kv=fp8`** is the clear winner on `v0.8.0+`!
+
+## At a Glance (300W Sustained, 70–72°C)
 
 All numbers below are **real end-to-end production measurements** on a single card locked to its rated **300W TDP** (`70–72°C` under sustained load, zero thermal throttling, zero extrapolation):
 

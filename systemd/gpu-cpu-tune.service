@@ -8,8 +8,8 @@ RemainAfterExit=yes
 # Enable NVIDIA Persistence Mode and lock rated 300W TDP (holds sustained 1M load at 70-72C vs 88C @ 325W)
 ExecStart=/usr/bin/nvidia-smi -pm 1
 ExecStart=/usr/bin/nvidia-smi -pl 300
-# Lock CPU scaling governor to performance to eliminate PCIe UVA PLE lookup jitter
-ExecStart=/bin/bash -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -w "$g" ] && echo performance > "$g"; done'
+# Lock CPU scaling governor to performance, disable deep C3 (350us wakeup), and disable desktop sched_autogroup
+ExecStart=/bin/bash -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -w "$g" ] && echo performance > "$g"; done; for f in /sys/devices/system/cpu/cpu*/cpuidle/state3/disable; do [ -w "$f" ] && echo 1 > "$f" || true; done; sysctl -qw kernel.sched_autogroup_enabled=0 || true'
 
 [Install]
 WantedBy=multi-user.target
